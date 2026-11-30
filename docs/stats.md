@@ -69,6 +69,10 @@ first. Change either in `.env`.
      created, with display names, but with network addresses masked
      (`192.168.x.x`) and without device names
      ([edumeet-stats-dashboard#16](https://github.com/edumeet/edumeet-stats-dashboard/pull/16)).
+     They see a call only once it has ended, and only when the media node
+     uploads samples in parts (`--samplesPartMinutes`, step 3): a part's name
+     carries its start by the media node's clock, which is how the dashboard
+     knows the call began after the room was created.
    - Nobody else gets in.
 
    Each person opens the dashboard on the host name whose calls they want to
@@ -122,6 +126,22 @@ first. Change either in `.env`.
    both files. `MN_SAMPLES_PARAMS` tells the media node to collect samples and
    where to upload them. The key comes from `stats/media-node.env`, never from
    the command line.
+
+   **Parts.** With a media node newer than 4.2-20261127
+   ([edumeet-media-node#62](https://github.com/edumeet/edumeet-media-node/pull/62)),
+   add `--samplesPartMinutes 60`:
+
+   ```bash
+   MN_SAMPLES_PARAMS="--samplesStorePath /samples --samplesPartMinutes 60 --samplesUploadUri 's3://observertc?endpoint=http://127.0.0.1:7070&region=us-east-1&credentialsEnv=STATS_S3'"
+   ```
+
+   Each participant's samples are then uploaded every hour as
+   `<participant>~<start>.jsonl`, instead of in one file when they leave.
+   Room owners need this: without parts they see no calls. It also keeps the
+   staging volume small. The dashboard must read parts
+   ([edumeet-stats-dashboard#13](https://github.com/edumeet/edumeet-stats-dashboard/pull/13));
+   an older one shows each part as a participant of its own. Any value from 5
+   to 1440 minutes works; a session shorter than the value stays one file.
 
    **If you have a `docker-compose.override.yml`:** with `COMPOSE_FILE` set,
    compose no longer reads it by itself, and its settings would be dropped
@@ -204,13 +224,16 @@ Calls of rooms the room server could not place are stored under
 
 ## Limits
 
-- **A participant's file is uploaded when the participant leaves.** Calls in
-  progress are not visible.
-- **The staging volume grows with long sessions.** Until a participant
-  leaves, the media node keeps their file in the `stats-staging` volume. At a
-  5-second sampling period that is about 7.5 MB per participant and hour, and
-  tabs left open all day keep growing it. The janitor does not clean this
-  volume. Watch its size: `docker system df -v | grep stats-staging`.
+- **A participant's file is uploaded when the participant leaves**, or with
+  parts at the end of each part. Calls in progress are not visible, or only
+  up to the last finished part. Room owners see ended calls only.
+- **Without parts, the staging volume grows with long sessions.** Until a
+  participant leaves, the media node keeps their file in the `stats-staging`
+  volume. At a 5-second sampling period that is about 7.5 MB per participant
+  and hour, and tabs left open all day keep growing it; the file is read whole
+  when it is uploaded. With parts, each file holds one part at most. The
+  janitor does not clean this volume. Watch its size:
+  `docker system df -v | grep stats-staging`.
 - **There is no search.** The dashboard lists calls per room. Open a room by
   its name.
 
