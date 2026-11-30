@@ -1,0 +1,203 @@
+# Call quality dashboard
+
+The [call quality dashboard](https://github.com/edumeet/edumeet-stats-dashboard)
+shows what happened in a call: each participant's connection, audio and video
+quality, ICE candidates and TURN use, and the media node's view of the call. It
+is for administrators and support, to answer "why was the call bad?" after the
+fact.
+
+It is optional and off by default. When it is on:
+
+1. Clients send WebRTC statistics to their media node every few seconds.
+2. The media node writes one file per participant and uploads it to a storage
+   gateway when the participant leaves. When the call ends, the media node also
+   uploads a call summary.
+3. The dashboard at `https://<main-domain>/stats` reads them from a second,
+   read-only gateway. It requires a sign-in.
+
+Everything runs on this host. `docker-compose.stats.yml` adds the services:
+
+| Service | Purpose |
+| --- | --- |
+| `stats-s3` | S3 gateway ([Versity](https://github.com/versity/versitygw)) the media node writes through, on `127.0.0.1:7070` only |
+| `stats-s3-ro` | Read-only gateway for the dashboard, on an internal network; the volume is mounted read-only |
+| `stats-janitor` | Removes calls older than `STATS_MAX_AGE_DAYS` (30) and keeps the samples under `STATS_CAP_MB` (2048) |
+| `edumeet-stats` | The dashboard, behind the proxy at `/stats` |
+| `stats-init` | Runs once at start: gives the staging volume to the media node's user and creates the bucket |
+
+## What is stored
+
+Read this before you turn it on, and tell your users: link a privacy notice
+from the client (`privacyUrl` in `configs/app/config.js`).
+
+The samples contain:
+- the participants' display names, or masked names (see below),
+- the room name,
+- the participants' IP addresses, including local network addresses,
+- browser and operating system, and device names (camera, microphone),
+- connection and media statistics.
+
+Display names are masked when `obfuscateDisplayName` is on in the client
+configuration: `Jane Doe` is stored as `J••• D••`. Room names can be replaced by
+the room's random session id (`obfuscateRoomName` below).
+
+Samples are kept for `STATS_MAX_AGE_DAYS` days (30) after the call. When they
+take more than `STATS_CAP_MB` megabytes (2048), the oldest calls are removed
+first. Change either in `.env`.
+
+## Turn it on
+
+1. Create the keys. Run this in the installation directory:
+
+   ```bash
+   ./utils/stats-setup.sh
+   ```
+
+   It writes four files to `stats/` (mode 600), each with only the keys its
+   service needs. If a file exists already, the script leaves it alone.
+
+2. Set up the sign-in. For the bundled Keycloak, at `https://<main-domain>/kc/`,
+   in the realm your users sign in with:
+   - Create a client `edumeet-stats` with *Client authentication* on (confidential).
+     - Valid redirect URI: `https://<main-domain>/stats/auth/callback`
+     - Valid post logout redirect URI: `https://<main-domain>/stats/auth/logout`
+   - Give the client a client role `stats-viewer`.
+   - Add a mapper of type *User Client Role* to the client's dedicated scope.
+     Select the client `edumeet-stats`, set the token claim name to `roles`,
+     and turn on *Add to ID token*.
+   - Give the role `stats-viewer` to everyone who may open the dashboard.
+
+   Fill in `stats/dashboard.env`:
+
+   ```bash
+   OIDC_ISSUER=https://<main-domain>/kc/realms/<realm>
+   OIDC_CLIENT_ID=edumeet-stats
+   OIDC_CLIENT_SECRET=<the client secret from the client's Credentials tab>
+   OIDC_ALLOW_CLAIM=roles
+   OIDC_ALLOW_VALUES=stats-viewer
+   ```
+
+   Signing in is not enough on its own: only users whose `roles` claim
+   contains `stats-viewer` get in. Other providers work too. Use their issuer,
+   and name a claim and the values of it that open the dashboard. Until the
+   sign-in is configured, the dashboard answers every request with 503.
+
+3. Remove the `#` from these three lines in `.env`:
+
+   ```bash
+   COMPOSE_FILE=docker-compose.yml:docker-compose.stats.yml
+   STATS_IMAGE=edumeet/edumeet-stats-dashboard:local
+   MN_SAMPLES_PARAMS="--samplesStorePath /samples --samplesUploadUri 's3://observertc?endpoint=http://127.0.0.1:7070&region=us-east-1&credentialsEnv=STATS_S3'"
+   ```
+
+   `COMPOSE_FILE` makes every `docker compose` command in this directory use
+   both files. `MN_SAMPLES_PARAMS` tells the media node to collect samples and
+   where to upload them. The key comes from `stats/media-node.env`, never from
+   the command line.
+
+   **If you have a `docker-compose.override.yml`:** with `COMPOSE_FILE` set,
+   compose no longer reads it by itself, and its settings would be dropped
+   without a warning. Name it last:
+
+   ```bash
+   COMPOSE_FILE=docker-compose.yml:docker-compose.stats.yml:docker-compose.override.yml
+   ```
+
+   If your override replaces the media node's `command`, end that command with
+   `${MN_SAMPLES_PARAMS:-}` as `docker-compose.yml` does, or the media node
+   does not collect samples. Check the result with
+   `docker compose config edumeet-media-node`.
+
+   The image must be built with the sub-path `/stats`. To build it yourself:
+
+   ```bash
+   docker build --build-arg NEXT_PUBLIC_BASE_PATH=/stats \
+     -t edumeet/edumeet-stats-dashboard:local \
+     https://github.com/edumeet/edumeet-stats-dashboard.git#main
+   ```
+
+4. Tell the room server to send the domain and room name with each call, so
+   calls are filed per domain and room. In `configs/server/config.json.template`:
+
+   ```json
+   "clientMonitoring": {
+   	"roomInfo": true,
+   	"obfuscateRoomName": false
+   }
+   ```
+
+   Without `roomInfo`, every call is filed under `unknown-tenant/`, and the
+   dashboard shows nothing. With `obfuscateRoomName: true`, rooms are filed
+   under their random session id instead of their name.
+
+5. Tell the clients to send samples. In `configs/app/config.js`:
+
+   ```js
+   obfuscateDisplayName: true,
+   clientMonitor: {
+   	collectingPeriodInMs: 5000,
+   	samplingPeriodInMs: 5000,
+   },
+   ```
+
+   `samplingPeriodInMs` must be a multiple of `collectingPeriodInMs`. With `0`
+   (the default), clients send nothing.
+
+6. Start:
+
+   ```bash
+   docker compose up -d
+   docker compose restart proxy edumeet-room-server
+   ```
+
+   The proxy reads the `/stats` locations and the room server reads its
+   configuration only when they start.
+
+Check it: open `https://<main-domain>/stats`, sign in, and hold a short test
+call. A participant's file appears about a minute after the participant
+leaves. The call summary appears five minutes after the call is empty.
+
+## Several domains
+
+The media node files calls under the domain the room was joined on:
+`<domain>/<room>/<call>/`. The dashboard shows the main domain's calls
+(`S3_PREFIX` in `docker-compose.stats.yml`). Calls of other tenant domains are
+stored, and removed by the janitor, but this dashboard does not show them.
+
+## Limits
+
+- **A participant's file is uploaded when the participant leaves.** Calls in
+  progress are not visible.
+- **The staging volume grows with long sessions.** Until a participant
+  leaves, the media node keeps their file in the `stats-staging` volume. At a
+  5-second sampling period that is about 7.5 MB per participant and hour, and
+  tabs left open all day keep growing it. The janitor does not clean this
+  volume. Watch its size: `docker system df -v | grep stats-staging`.
+- **There is no search.** The dashboard lists calls per room. Open a room by
+  its name.
+
+## Files with secrets
+
+`stats/` holds the gateway keys, the dashboard's session secret and its client
+secret. It is ignored by git. Treat it like `.env` (see
+[files with secrets](operations.md#files-with-secrets)).
+
+## Turn it off
+
+1. In `configs/app/config.js`, set `samplingPeriodInMs: 0`.
+2. Put the `#` back on the three lines in `.env`.
+3. Run:
+
+   ```bash
+   docker compose up -d --remove-orphans
+   docker compose restart proxy
+   ```
+
+   `--remove-orphans` removes the stats services, which the compose files no
+   longer name. `up` starts the media node again without the sample options.
+
+The samples stay in two volumes until you remove them with `docker volume rm`:
+`<project>_stats-samples` (uploaded calls) and `<project>_stats-staging` (files
+of participants who had not left yet). Both hold personal data. `<project>` is
+the name of the installation directory unless you set another; `docker volume ls`
+shows them.

@@ -1,0 +1,135 @@
+# The call quality dashboard (edumeet-stats-dashboard) and the storage for its samples.
+# Optional: used only when .env names this file in COMPOSE_FILE. See docs/stats.md.
+#
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.stats.yml
+#
+# Clients send WebRTC statistics to the media node, which writes one file per client and uploads
+# it when the client leaves. The samples hold display names (masked if the client is set to),
+# room names, IP addresses and device names: the dashboard serves nothing without a sign-in.
+#
+# Two S3 gateways over one volume: the media node writes through the first, on 127.0.0.1 only
+# (it runs on the host network); the dashboard reads through the second, which refuses writes
+# and has the volume mounted read-only. Each has its own key, in stats/*.env (utils/stats-setup.sh).
+
+services:
+  edumeet-media-node:
+    # STATS_S3_ACCESS_KEY_ID and STATS_S3_SECRET_ACCESS_KEY, named by credentialsEnv=STATS_S3 in
+    # MN_SAMPLES_PARAMS (.env).
+    env_file:
+      - .env
+      - ./stats/media-node.env
+    # A client's file stays here until the client leaves; a tab open all day keeps growing it
+    # (about 7.5 MB per hour at 5 s sampling). On disk, not in memory, so it cannot fill up and
+    # cut recordings short.
+    volumes:
+      - 'stats-staging:/samples'
+    depends_on:
+      stats-init:
+        condition: service_completed_successfully
+
+  # Runs once at start. The staging volume must belong to the media node's user (1001), which
+  # cannot set that itself, and the bucket must exist before the first upload.
+  stats-init:
+    image: &versitygw versity/versitygw@sha256:8319a530d08d537426e2f855bae5280709795dc73a3f0c347973ef915d6343c5   # v1.11.0
+    entrypoint: ["/bin/sh", "-c", "chown 1001:1001 /samples && chmod 0700 /samples && mkdir -p /data/observertc"]
+    volumes:
+      - 'stats-staging:/samples'
+      - 'stats-samples:/data'
+    network_mode: none
+    restart: "no"
+
+  stats-s3:
+    image: *versitygw
+    container_name: edumeet-stats-s3
+    restart: unless-stopped
+    depends_on:
+      stats-init:
+        condition: service_completed_successfully
+    # ROOT_ACCESS_KEY_ID, ROOT_SECRET_ACCESS_KEY: the media node's key
+    env_file: ./stats/s3-write.env
+    command: ["--health", "/health", "--quiet", "posix", "/data"]
+    ports:
+      - "127.0.0.1:7070:7070"
+    volumes:
+      - 'stats-samples:/data'
+    networks:
+      - stats_write_net
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+
+  stats-s3-ro:
+    image: *versitygw
+    container_name: edumeet-stats-s3-ro
+    restart: unless-stopped
+    # ROOT_ACCESS_KEY_ID, ROOT_SECRET_ACCESS_KEY: the dashboard's key
+    env_file: ./stats/s3-read.env
+    command: ["--readonly", "--health", "/health", "--quiet", "posix", "--object-lock-mode", "none", "/data"]
+    volumes:
+      - 'stats-samples:/data:ro'
+    networks:
+      - stats_net
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+
+  # Removes call folders older than STATS_MAX_AGE_DAYS and keeps the bucket under STATS_CAP_MB.
+  stats-janitor:
+    image: *versitygw
+    container_name: edumeet-stats-janitor
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/janitor.sh"]
+    environment:
+      STATS_CAP_MB: "${STATS_CAP_MB:-2048}"
+      STATS_MAX_AGE_DAYS: "${STATS_MAX_AGE_DAYS:-30}"
+    volumes:
+      - 'stats-samples:/data'
+      - './configs/stats/janitor.sh:/janitor.sh:ro'
+    network_mode: none
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 64m
+
+  edumeet-stats:
+    image: '${STATS_IMAGE:?set STATS_IMAGE in .env, see docs/stats.md}'
+    container_name: edumeet-stats
+    restart: unless-stopped
+    # S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY (the read-only gateway's key), AUTH_SECRET and the
+    # sign-in settings OIDC_*. Without a sign-in every request is answered with 503.
+    env_file: ./stats/dashboard.env
+    environment:
+      S3_ENDPOINT: http://stats-s3-ro:7070
+      S3_BUCKET: observertc
+      # One folder per host name a room was joined on (clientMonitoring.roomInfo in
+      # configs/server/config.json.template), below it the rooms. This shows the main domain.
+      S3_PREFIX: ${MAIN_DOMAIN}/
+      S3_REGION: us-east-1
+      S3_FORCE_PATH_STYLE: "true"
+      # Sample files go through the dashboard, so storage is not reachable from outside.
+      S3_PROXY_STREAMS: "true"
+      AUTH_PUBLIC_URL: https://${MAIN_DOMAIN}/stats
+    depends_on:
+      - stats-s3-ro
+    networks:
+      - internal_net   # the proxy reaches it, and it reaches the sign-in provider
+      - stats_net
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+
+  proxy:
+    volumes:
+      - './configs/stats/proxy.conf:/etc/nginx/stats.d/stats.conf:ro'
+
+volumes:
+  stats-samples:
+    driver: local
+  stats-staging:
+    driver: local
+
+networks:
+  stats_net:
+    driver: bridge
+    internal: true
+  stats_write_net:
+    driver: bridge
