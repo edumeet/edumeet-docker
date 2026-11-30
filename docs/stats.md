@@ -65,6 +65,10 @@ first. Change either in `.env`.
    - Super administrators see the calls of any host name.
    - Tenant administrators and tenant owners see the calls of their own
      tenant's host names.
+   - Room owners see the calls of their own rooms since each room was
+     created, with display names, but with network addresses masked
+     (`192.168.x.x`) and without device names
+     ([edumeet-stats-dashboard#16](https://github.com/edumeet/edumeet-stats-dashboard/pull/16)).
    - Nobody else gets in.
 
    Each person opens the dashboard on the host name whose calls they want to
@@ -188,8 +192,9 @@ The media node files calls under the domain the room was joined on:
 
 - **eduMEET accounts:** on each domain, `https://<domain>/stats` shows that
   domain's calls. Only the super administrators and that tenant's
-  administrators and owners get in. A tenant administrator never sees another
-  tenant's calls, not even by changing the address.
+  administrators and owners get in, and that tenant's room owners for their
+  own rooms. Nobody sees another tenant's calls, not even by changing the
+  address.
 - **Keycloak:** the main domain's calls only (`S3_PREFIX`). Calls of other
   tenant domains are stored, and removed by the janitor, but this dashboard
   does not show them.
