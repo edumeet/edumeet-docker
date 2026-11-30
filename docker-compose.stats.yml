@@ -58,7 +58,7 @@ services:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:7070/health"]
       interval: 2s
       timeout: 2s
-      retries: 15
+      retries: 5
     ports:
       - "127.0.0.1:7070:7070"
     volumes:

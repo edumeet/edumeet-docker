@@ -41,8 +41,9 @@ Display names are masked when `obfuscateDisplayName` is on in the client
 configuration: `Jane Doe` is stored as `J••• D••`. Room names can be replaced by
 the room's random session id (`obfuscateRoomName` below).
 
-Each sample file is kept for `STATS_MAX_AGE_DAYS` days (30) after it was
-written; the janitor checks once a minute. When the samples take more than
+Samples are kept for `STATS_MAX_AGE_DAYS` days (30) after the call: a call is
+removed whole once nothing in it has changed for that long, checked once a
+minute. When the samples take more than
 `STATS_CAP_MB` megabytes (2048), the calls that changed longest ago are removed
 first. Change either in `.env`.
 
@@ -120,7 +121,9 @@ first. Change either in `.env`.
 
    With a private or self-signed CA ([certificates.md](certificates.md)), the
    dashboard trusts the certificate named by `NODE_EXTRA_CA_CERTS` in `.env`,
-   from `certs/extra-ca/`, as the other services do.
+   from `certs/extra-ca/`, as the other services do. The file must be readable
+   for everybody (mode 644): the dashboard runs as its own user, and ignores a
+   file it cannot read, with a warning in its log.
 
 3. Remove the `#` from these three lines in `.env`:
 
@@ -248,9 +251,13 @@ Calls of rooms the room server could not place are stored under
   janitor then says so in its log. For a hard limit, put the volume on a
   filesystem of its own. Watch its size:
   `docker system df -v | grep stats-staging`.
-- **Docker Compose 2.20 or newer.** The media node waits for the write
-  gateway at start, but starts anyway when the gateway does not come up
-  (`required: false`). Older versions do not know that setting. After a reboot,
+- **Long calls are kept whole.** The first parts of a call that ran for weeks
+  stay until `STATS_MAX_AGE_DAYS` after its last upload: the dashboard needs a
+  call's oldest file to decide what room owners may see.
+- **Docker Compose 2.20.2 or newer** (tested with 2.26). The media node waits
+  for the write gateway at start, up to about 10 seconds, and starts anyway
+  when the gateway does not come up (`required: false`). Older versions do not
+  know that setting. After a reboot,
   Docker starts the containers in no particular order; uploads left over from
   before then wait for the next media node start.
 - **There is no search.** The dashboard lists calls per room. Open a room by

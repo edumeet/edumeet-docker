@@ -1,10 +1,11 @@
 #!/bin/sh
 # Keeps the samples small, once a minute:
 #
-# - Stored samples (the bucket): every file older than STATS_MAX_AGE_DAYS is removed, by the
-#   minute, file by file: a call with hourly parts can run for weeks, and its first parts must
-#   not outlive the limit. Call and room folders left empty go too. While the bucket is still
-#   over STATS_CAP_MB megabytes, the call folders that changed longest ago go until it is under.
+# - Stored samples (the bucket): a call folder that has not changed for STATS_MAX_AGE_DAYS,
+#   counted in minutes, is removed whole. Whole, never file by file: the dashboard tells from a
+#   call's oldest file whether it began before its room was created (room owners), and that
+#   file must not go first. Room folders left empty go too. While the bucket is still over
+#   STATS_CAP_MB megabytes, the call folders that changed longest ago go until it is under.
 # - Staged samples (the media node's staging volume): files nobody has written to for an hour
 #   are uploads that failed and wait for the next media node start. They are removed past
 #   STATS_MAX_AGE_DAYS, and oldest first while staging is over STATS_STAGING_CAP_MB. A file the
@@ -41,9 +42,9 @@ oldest() {
 	xargs -r stat -c '%Y %n' 2>/dev/null | sort -n | head -n 1 | cut -d ' ' -f 2-
 }
 
-# Stored files below <host name>/, outside the gateway's own folders.
-stored() {
-	find "$BUCKET" -mindepth 2 ! -path "$BUCKET/.*" "$@"
+# Call folders, <host name>/<room>/<call>, outside the gateway's own folders.
+calls() {
+	find "$BUCKET" -mindepth 3 -maxdepth 3 -type d ! -path "$BUCKET/.*" "$@"
 }
 
 # Staged files the media node is not writing to.
@@ -53,16 +54,16 @@ idle_staged() {
 }
 
 while :; do
-	stored -type f -mmin +"$AGE_MINUTES" | while IFS= read -r old; do
-		echo "janitor: older than $AGE days, removing $old"
-		rm -f "$old"
+	calls -mmin +"$AGE_MINUTES" | while IFS= read -r old; do
+		echo "janitor: unchanged for $AGE days, removing $old"
+		rm -rf "$old"
 	done
-	# Call folders, then room folders, left empty.
-	stored -maxdepth 3 -depth -type d -empty -exec rmdir {} \; 2>/dev/null
+	# Room folders left empty, names with a leading dot too.
+	find "$BUCKET" -mindepth 2 -maxdepth 2 -type d -empty ! -path "$BUCKET/.*" -exec rmdir {} \; 2>/dev/null
 
 	used=$(du -sm "$BUCKET" 2>/dev/null | cut -f1)
 	while [ "${used:-0}" -gt "$CAP" ]; do
-		call=$(stored -mindepth 3 -maxdepth 3 -type d | oldest)
+		call=$(calls | oldest)
 		[ -n "$call" ] || break
 		echo "janitor: $used MB stored, removing $call"
 		rm -rf "$call"
