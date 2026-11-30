@@ -71,20 +71,32 @@ write stats/media-node.env \
 write stats/s3-read.env \
 	"ROOT_ACCESS_KEY_ID=$READ_ID" \
 	"ROOT_SECRET_ACCESS_KEY=$READ_SECRET"
+MAIN_DOMAIN=$(sed -n 's/^MAIN_DOMAIN=//p' .env 2>/dev/null | tr -d '"' | head -n 1)
+MAIN_DOMAIN=${MAIN_DOMAIN:-<main-domain>}
+
 write stats/dashboard.env \
 	"S3_ACCESS_KEY_ID=$READ_ID" \
 	"S3_SECRET_ACCESS_KEY=$READ_SECRET" \
 	"AUTH_SECRET=$(random 48)" \
 	"" \
-	"# Sign-in, see docs/stats.md. Until these are filled in, the dashboard answers 503." \
-	"# OIDC_ISSUER=https://<main-domain>/kc/realms/<realm>" \
-	"OIDC_ISSUER=" \
-	"OIDC_CLIENT_ID=" \
-	"OIDC_CLIENT_SECRET=" \
-	"# Who is let in: the claim, and the values of it that open the dashboard." \
-	"OIDC_ALLOW_CLAIM=roles" \
-	"OIDC_ALLOW_VALUES=stats-viewer"
+	"# Sign-in, see docs/stats.md. One of the two below, never both." \
+	"" \
+	"# eduMEET accounts: super admins see every host name, tenant admins and owners the" \
+	"# host names of their own tenant, at https://<host name>/stats." \
+	"AUTH_MODE=management" \
+	"MGMT_URL=http://edumeet-management-server:3030" \
+	"" \
+	"# Or Keycloak: everybody with the role sees the calls of the main domain. Put a # in" \
+	"# front of the two lines above and remove it from these." \
+	"#AUTH_PUBLIC_URL=https://$MAIN_DOMAIN/stats" \
+	"#S3_PREFIX=$MAIN_DOMAIN/" \
+	"#OIDC_ISSUER=https://$MAIN_DOMAIN/kc/realms/<realm>" \
+	"#OIDC_CLIENT_ID=edumeet-stats" \
+	"#OIDC_CLIENT_SECRET=" \
+	"#OIDC_ALLOW_CLAIM=roles" \
+	"#OIDC_ALLOW_VALUES=stats-viewer"
 
 echo
-echo -e "${YELLOW}Next:${NOCOLOR} fill in the sign-in settings in stats/dashboard.env, then follow"
-echo "      docs/stats.md for the lines in .env and the client and room server settings."
+echo -e "${YELLOW}Next:${NOCOLOR} follow docs/stats.md for the lines in .env and the client and room"
+echo "      server settings. stats/dashboard.env signs in with eduMEET accounts; for Keycloak instead,"
+echo "      see the comments in it."

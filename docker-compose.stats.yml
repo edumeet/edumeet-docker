@@ -95,23 +95,21 @@ services:
     container_name: edumeet-stats
     restart: unless-stopped
     # S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY (the read-only gateway's key), AUTH_SECRET and the
-    # sign-in settings OIDC_*. Without a sign-in every request is answered with 503.
+    # sign-in: AUTH_MODE=management and MGMT_URL (eduMEET accounts, each tenant's admins see their
+    # own host names), or the OIDC_* settings with AUTH_PUBLIC_URL and S3_PREFIX (one Keycloak
+    # client, one host name). Without a sign-in every request is answered with 503.
     env_file: ./stats/dashboard.env
     environment:
       S3_ENDPOINT: http://stats-s3-ro:7070
       S3_BUCKET: observertc
-      # One folder per host name a room was joined on (clientMonitoring.roomInfo in
-      # configs/server/config.json.template), below it the rooms. This shows the main domain.
-      S3_PREFIX: ${MAIN_DOMAIN}/
       S3_REGION: us-east-1
       S3_FORCE_PATH_STYLE: "true"
       # Sample files go through the dashboard, so storage is not reachable from outside.
       S3_PROXY_STREAMS: "true"
-      AUTH_PUBLIC_URL: https://${MAIN_DOMAIN}/stats
     depends_on:
       - stats-s3-ro
     networks:
-      - internal_net   # the proxy reaches it, and it reaches the sign-in provider
+      - internal_net   # the proxy reaches it, and it reaches the management server or Keycloak
       - stats_net
     security_opt:
       - no-new-privileges:true

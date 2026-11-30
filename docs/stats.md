@@ -12,7 +12,7 @@ It is optional and off by default. When it is on:
 2. The media node writes one file per participant and uploads it to a storage
    gateway when the participant leaves. When the call ends, the media node also
    uploads a call summary.
-3. The dashboard at `https://<main-domain>/stats` reads them from a second,
+3. The dashboard at `https://<host name>/stats` reads them from a second,
    read-only gateway. It requires a sign-in.
 
 Everything runs on this host. `docker-compose.stats.yml` adds the services:
@@ -56,8 +56,30 @@ first. Change either in `.env`.
    It writes four files to `stats/` (mode 600), each with only the keys its
    service needs. If a file exists already, the script leaves it alone.
 
-2. Set up the sign-in. For the bundled Keycloak, at `https://<main-domain>/kc/`,
-   in the realm your users sign in with:
+2. Choose the sign-in in `stats/dashboard.env`. The setup script writes the
+   first one; set up only one of the two. Until a sign-in is configured, the
+   dashboard answers every request with 503.
+
+   **eduMEET accounts** (`AUTH_MODE=management`, the default). Who may see
+   what is set in the management UI; nothing needs setting up in Keycloak.
+   - Super administrators see the calls of any host name.
+   - Tenant administrators and tenant owners see the calls of their own
+     tenant's host names.
+   - Nobody else gets in.
+
+   Each person opens the dashboard on the host name whose calls they want to
+   see, `https://<host name>/stats`, after signing in to eduMEET on that site.
+   This needs a dashboard image with
+   [edumeet-stats-dashboard#12](https://github.com/edumeet/edumeet-stats-dashboard/pull/12).
+
+   ```bash
+   AUTH_MODE=management
+   MGMT_URL=http://edumeet-management-server:3030
+   ```
+
+   **Keycloak.** One role, and only the main domain's calls. For the bundled
+   Keycloak, at `https://<main-domain>/kc/`, in the realm your users sign in
+   with:
    - Create a client `edumeet-stats` with *Client authentication* on (confidential).
      - Valid redirect URI: `https://<main-domain>/stats/auth/callback`
      - Valid post logout redirect URI: `https://<main-domain>/stats/auth/logout`
@@ -67,9 +89,12 @@ first. Change either in `.env`.
      and turn on *Add to ID token*.
    - Give the role `stats-viewer` to everyone who may open the dashboard.
 
-   Fill in `stats/dashboard.env`:
+   Then, in `stats/dashboard.env`, put a `#` before the two `AUTH_MODE` and
+   `MGMT_URL` lines, and fill in the commented Keycloak lines:
 
    ```bash
+   AUTH_PUBLIC_URL=https://<main-domain>/stats
+   S3_PREFIX=<main-domain>/
    OIDC_ISSUER=https://<main-domain>/kc/realms/<realm>
    OIDC_CLIENT_ID=edumeet-stats
    OIDC_CLIENT_SECRET=<the client secret from the client's Credentials tab>
@@ -79,8 +104,7 @@ first. Change either in `.env`.
 
    Signing in is not enough on its own: only users whose `roles` claim
    contains `stats-viewer` get in. Other providers work too. Use their issuer,
-   and name a claim and the values of it that open the dashboard. Until the
-   sign-in is configured, the dashboard answers every request with 503.
+   and name a claim and the values of it that open the dashboard.
 
 3. Remove the `#` from these three lines in `.env`:
 
@@ -160,9 +184,18 @@ leaves. The call summary appears five minutes after the call is empty.
 ## Several domains
 
 The media node files calls under the domain the room was joined on:
-`<domain>/<room>/<call>/`. The dashboard shows the main domain's calls
-(`S3_PREFIX` in `docker-compose.stats.yml`). Calls of other tenant domains are
-stored, and removed by the janitor, but this dashboard does not show them.
+`<domain>/<room>/<call>/`. What the dashboard shows depends on the sign-in:
+
+- **eduMEET accounts:** on each domain, `https://<domain>/stats` shows that
+  domain's calls. Only the super administrators and that tenant's
+  administrators and owners get in. A tenant administrator never sees another
+  tenant's calls, not even by changing the address.
+- **Keycloak:** the main domain's calls only (`S3_PREFIX`). Calls of other
+  tenant domains are stored, and removed by the janitor, but this dashboard
+  does not show them.
+
+Calls of rooms the room server could not place are stored under
+`unknown-tenant/`. Neither sign-in shows them.
 
 ## Limits
 
@@ -178,7 +211,7 @@ stored, and removed by the janitor, but this dashboard does not show them.
 
 ## Files with secrets
 
-`stats/` holds the gateway keys, the dashboard's session secret and its client
+`stats/` holds the gateway keys, the dashboard's session secret and, with Keycloak, its client
 secret. It is ignored by git. Treat it like `.env` (see
 [files with secrets](operations.md#files-with-secrets)).
 
