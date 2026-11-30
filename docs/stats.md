@@ -145,8 +145,8 @@ first. Change either in `.env`.
 
    ```json
    "clientMonitoring": {
-   	"roomInfo": true,
-   	"obfuscateRoomName": false
+     "roomInfo": true,
+     "obfuscateRoomName": false
    }
    ```
 
@@ -159,8 +159,8 @@ first. Change either in `.env`.
    ```js
    obfuscateDisplayName: true,
    clientMonitor: {
-   	collectingPeriodInMs: 5000,
-   	samplingPeriodInMs: 5000,
+     collectingPeriodInMs: 5000,
+     samplingPeriodInMs: 5000,
    },
    ```
 
