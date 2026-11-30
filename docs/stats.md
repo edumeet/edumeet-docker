@@ -21,7 +21,7 @@ Everything runs on this host. `docker-compose.stats.yml` adds the services:
 | --- | --- |
 | `stats-s3` | S3 gateway ([Versity](https://github.com/versity/versitygw)) the media node writes through, on `127.0.0.1:7070` only |
 | `stats-s3-ro` | Read-only gateway for the dashboard, on an internal network; the volume is mounted read-only |
-| `stats-janitor` | Removes calls older than `STATS_MAX_AGE_DAYS` (30) and keeps the samples under `STATS_CAP_MB` (2048) |
+| `stats-janitor` | Removes samples older than `STATS_MAX_AGE_DAYS` (30), keeps them under `STATS_CAP_MB` (2048), and removes staged files that failed to upload above `STATS_STAGING_CAP_MB` (4096) |
 | `edumeet-stats` | The dashboard, behind the proxy at `/stats` |
 | `stats-init` | Runs once at start: gives the staging volume to the media node's user and creates the bucket |
 
@@ -41,8 +41,9 @@ Display names are masked when `obfuscateDisplayName` is on in the client
 configuration: `Jane Doe` is stored as `J••• D••`. Room names can be replaced by
 the room's random session id (`obfuscateRoomName` below).
 
-Samples are kept for `STATS_MAX_AGE_DAYS` days (30) after the call. When they
-take more than `STATS_CAP_MB` megabytes (2048), the oldest calls are removed
+Each sample file is kept for `STATS_MAX_AGE_DAYS` days (30) after it was
+written; the janitor checks once a minute. When the samples take more than
+`STATS_CAP_MB` megabytes (2048), the calls that changed longest ago are removed
 first. Change either in `.env`.
 
 ## Turn it on
@@ -78,7 +79,10 @@ first. Change either in `.env`.
    Each person opens the dashboard on the host name whose calls they want to
    see, `https://<host name>/stats`, after signing in to eduMEET on that site.
    This needs a dashboard image with
-   [edumeet-stats-dashboard#12](https://github.com/edumeet/edumeet-stats-dashboard/pull/12).
+   [edumeet-stats-dashboard#12](https://github.com/edumeet/edumeet-stats-dashboard/pull/12),
+   and for room owners #13 and #16 as well. Until those are merged, an image
+   built from `main` (step 3) knows only the Keycloak sign-in and answers 503
+   with `AUTH_MODE=management`.
 
    ```bash
    AUTH_MODE=management
@@ -113,6 +117,10 @@ first. Change either in `.env`.
    Signing in is not enough on its own: only users whose `roles` claim
    contains `stats-viewer` get in. Other providers work too. Use their issuer,
    and name a claim and the values of it that open the dashboard.
+
+   With a private or self-signed CA ([certificates.md](certificates.md)), the
+   dashboard trusts the certificate named by `NODE_EXTRA_CA_CERTS` in `.env`,
+   from `certs/extra-ca/`, as the other services do.
 
 3. Remove the `#` from these three lines in `.env`:
 
@@ -156,7 +164,8 @@ first. Change either in `.env`.
    does not collect samples. Check the result with
    `docker compose config edumeet-media-node`.
 
-   The image must be built with the sub-path `/stats`. To build it yourself:
+   The image must be built with the sub-path `/stats`. To build it yourself
+   (`main` must contain the sign-in you chose, see step 2):
 
    ```bash
    docker build --build-arg NEXT_PUBLIC_BASE_PATH=/stats \
@@ -231,9 +240,19 @@ Calls of rooms the room server could not place are stored under
   participant leaves, the media node keeps their file in the `stats-staging`
   volume. At a 5-second sampling period that is about 7.5 MB per participant
   and hour, and tabs left open all day keep growing it; the file is read whole
-  when it is uploaded. With parts, each file holds one part at most. The
-  janitor does not clean this volume. Watch its size:
+  when it is uploaded. With parts, each file holds one part at most.
+  The janitor removes staged files nobody has written to for an hour: uploads
+  that failed, after `STATS_MAX_AGE_DAYS`, and oldest first while staging is
+  over `STATS_STAGING_CAP_MB` (4096). It never removes a file that is still
+  being recorded, so without parts staging can still grow past the cap; the
+  janitor then says so in its log. For a hard limit, put the volume on a
+  filesystem of its own. Watch its size:
   `docker system df -v | grep stats-staging`.
+- **Docker Compose 2.20 or newer.** The media node waits for the write
+  gateway at start, but starts anyway when the gateway does not come up
+  (`required: false`). Older versions do not know that setting. After a reboot,
+  Docker starts the containers in no particular order; uploads left over from
+  before then wait for the next media node start.
 - **There is no search.** The dashboard lists calls per room. Open a room by
   its name.
 

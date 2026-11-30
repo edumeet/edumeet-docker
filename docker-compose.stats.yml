@@ -18,14 +18,20 @@ services:
     env_file:
       - .env
       - ./stats/media-node.env
-    # A client's file stays here until the client leaves; a tab open all day keeps growing it
-    # (about 7.5 MB per hour at 5 s sampling). On disk, not in memory, so it cannot fill up and
-    # cut recordings short.
+    # A client's file stays here until the client leaves, or with parts (--samplesPartMinutes)
+    # until the part ends; without parts a tab open all day keeps growing it (about 7.5 MB per
+    # hour at 5 s sampling). On disk, not in memory, so it cannot fill up and cut recordings
+    # short. The janitor removes files that failed to upload (STATS_STAGING_CAP_MB).
     volumes:
       - 'stats-staging:/samples'
     depends_on:
       stats-init:
         condition: service_completed_successfully
+      # Waits for the write gateway, so the uploads left over from the last run find it. Optional:
+      # a gateway that does not come up costs the samples, never the meetings.
+      stats-s3:
+        condition: service_healthy
+        required: false
 
   # Runs once at start. The staging volume must belong to the media node's user (1001), which
   # cannot set that itself, and the bucket must exist before the first upload.
@@ -48,6 +54,11 @@ services:
     # ROOT_ACCESS_KEY_ID, ROOT_SECRET_ACCESS_KEY: the media node's key
     env_file: ./stats/s3-write.env
     command: ["--health", "/health", "--quiet", "posix", "/data"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:7070/health"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
     ports:
       - "127.0.0.1:7070:7070"
     volumes:
@@ -73,7 +84,8 @@ services:
       - no-new-privileges:true
     mem_limit: 256m
 
-  # Removes call folders older than STATS_MAX_AGE_DAYS and keeps the bucket under STATS_CAP_MB.
+  # Removes samples older than STATS_MAX_AGE_DAYS and keeps the bucket under STATS_CAP_MB, and
+  # staged files that failed to upload under STATS_STAGING_CAP_MB (configs/stats/janitor.sh).
   stats-janitor:
     image: *versitygw
     container_name: edumeet-stats-janitor
@@ -82,8 +94,10 @@ services:
     environment:
       STATS_CAP_MB: "${STATS_CAP_MB:-2048}"
       STATS_MAX_AGE_DAYS: "${STATS_MAX_AGE_DAYS:-30}"
+      STATS_STAGING_CAP_MB: "${STATS_STAGING_CAP_MB:-4096}"
     volumes:
       - 'stats-samples:/data'
+      - 'stats-staging:/samples'
       - './configs/stats/janitor.sh:/janitor.sh:ro'
     network_mode: none
     security_opt:
@@ -92,6 +106,9 @@ services:
 
   edumeet-stats:
     image: '${STATS_IMAGE:?set STATS_IMAGE in .env, see docs/stats.md}'
+    # Built here (docs/stats.md), so `docker compose pull` must not look for it on Docker Hub. A
+    # published image has a tag per version: a new tag is missing, and is pulled.
+    pull_policy: missing
     container_name: edumeet-stats
     restart: unless-stopped
     # S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY (the read-only gateway's key), AUTH_SECRET and the
@@ -106,6 +123,11 @@ services:
       S3_FORCE_PATH_STYLE: "true"
       # Sample files go through the dashboard, so storage is not reachable from outside.
       S3_PROXY_STREAMS: "true"
+      # A private CA's certificate for Keycloak, as for the other services (docs/certificates.md).
+      # Only this setting from .env, none of its secrets.
+      NODE_EXTRA_CA_CERTS: "${NODE_EXTRA_CA_CERTS:-}"
+    volumes:
+      - './certs/extra-ca:/certs/extra-ca:ro'
     depends_on:
       - stats-s3-ro
     networks:
