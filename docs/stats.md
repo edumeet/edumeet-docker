@@ -67,23 +67,14 @@ first. Change either in `.env`.
    - Super administrators see the calls of any host name.
    - Tenant administrators and tenant owners see the calls of their own
      tenant's host names.
-   - Room owners see the calls of their own rooms since each room was
-     created, with display names, but with network addresses masked
-     (`192.168.x.x`) and without device names
-     ([edumeet-stats-dashboard#16](https://github.com/edumeet/edumeet-stats-dashboard/pull/16)).
-     They see a call only once it has ended, and only when the media node
-     uploads samples in parts (`--samplesPartMinutes`, step 3): a part's name
-     carries its start by the media node's clock, which is how the dashboard
-     knows the call began after the room was created.
-   - Nobody else gets in.
+   - Nobody else gets in, room owners included.
 
    Each person opens the dashboard on the host name whose calls they want to
    see, `https://<host name>/stats`, after signing in to eduMEET on that site.
    This needs a dashboard image with
-   [edumeet-stats-dashboard#12](https://github.com/edumeet/edumeet-stats-dashboard/pull/12),
-   and for room owners #13 and #16 as well. Until those are merged, an image
-   built from `main` (step 3) knows only the Keycloak sign-in and answers 503
-   with `AUTH_MODE=management`.
+   [edumeet-stats-dashboard#12](https://github.com/edumeet/edumeet-stats-dashboard/pull/12).
+   Until that is merged, an image built from `main` (step 3) knows only the
+   Keycloak sign-in and answers 503 with `AUTH_MODE=management`.
 
    ```bash
    AUTH_MODE=management
@@ -148,8 +139,7 @@ first. Change either in `.env`.
 
    Each participant's samples are then uploaded every hour as
    `<participant>~<start>.jsonl`, instead of in one file when they leave.
-   Room owners need this: without parts they see no calls. It also keeps the
-   staging volume small. The dashboard must read parts
+   This keeps the staging volume small. The dashboard must read parts
    ([edumeet-stats-dashboard#13](https://github.com/edumeet/edumeet-stats-dashboard/pull/13));
    an older one shows each part as a participant of its own. Any value from 5
    to 1440 minutes works; a session shorter than the value stays one file.
@@ -224,9 +214,8 @@ The media node files calls under the domain the room was joined on:
 
 - **eduMEET accounts:** on each domain, `https://<domain>/stats` shows that
   domain's calls. Only the super administrators and that tenant's
-  administrators and owners get in, and that tenant's room owners for their
-  own rooms. Nobody sees another tenant's calls, not even by changing the
-  address.
+  administrators and owners get in. Nobody sees another tenant's calls, not
+  even by changing the address.
 - **Keycloak:** the main domain's calls only (`S3_PREFIX`). Calls of other
   tenant domains are stored, and removed by the janitor, but this dashboard
   does not show them.
@@ -238,7 +227,7 @@ Calls of rooms the room server could not place are stored under
 
 - **A participant's file is uploaded when the participant leaves**, or with
   parts at the end of each part. Calls in progress are not visible, or only
-  up to the last finished part. Room owners see ended calls only.
+  up to the last finished part.
 - **Without parts, the staging volume grows with long sessions.** Until a
   participant leaves, the media node keeps their file in the `stats-staging`
   volume. At a 5-second sampling period that is about 7.5 MB per participant
@@ -252,8 +241,8 @@ Calls of rooms the room server could not place are stored under
   filesystem of its own. Watch its size:
   `docker system df -v | grep stats-staging`.
 - **Long calls are kept whole.** The first parts of a call that ran for weeks
-  stay until `STATS_MAX_AGE_DAYS` after its last upload: the dashboard needs a
-  call's oldest file to decide what room owners may see.
+  stay until `STATS_MAX_AGE_DAYS` after its last upload: a call without its
+  first files would look as if it had begun later.
 - **Docker Compose 2.20.2 or newer** (tested with 2.26). The media node waits
   for the write gateway at start, up to about 10 seconds, and starts anyway
   when the gateway does not come up (`required: false`). Older versions do not

@@ -2,9 +2,9 @@
 # Keeps the samples small, once a minute:
 #
 # - Stored samples (the bucket): a call folder that has not changed for STATS_MAX_AGE_DAYS,
-#   counted in minutes, is removed whole. Whole, never file by file: the dashboard tells from a
-#   call's oldest file whether it began before its room was created (room owners), and that
-#   file must not go first. Room folders left empty go too. While the bucket is still over
+#   counted in minutes, is removed whole. Whole, never file by file: a call without its oldest
+#   file would look as if it had begun later, so that file must not go first. Room folders
+#   left empty go too. While the bucket is still over
 #   STATS_CAP_MB megabytes, the call folders that changed longest ago go until it is under.
 # - Staged samples (the media node's staging volume): files nobody has written to for an hour
 #   are uploads that failed and wait for the next media node start. They are removed past
