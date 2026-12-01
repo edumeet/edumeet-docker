@@ -23,7 +23,7 @@ Everything runs on this host. `docker-compose.stats.yml` adds the services:
 | `stats-s3-ro` | Read-only gateway for the dashboard, on an internal network; the volume is mounted read-only |
 | `stats-janitor` | Removes samples older than `STATS_MAX_AGE_DAYS` (30), keeps them under `STATS_CAP_MB` (2048), and removes staged files that failed to upload above `STATS_STAGING_CAP_MB` (4096) |
 | `edumeet-stats` | The dashboard, behind the proxy at `/stats` |
-| `stats-init` | Runs once at start: gives the staging volume to the media node's user and creates the bucket |
+| `stats-init` | Runs once at start: gives the staging volume to the media node's user and creates the bucket. It ends normally even when that fails, so the media node always starts; when samples are missing, `docker compose logs stats-init` says whether it failed |
 
 ## What is stored
 
