@@ -34,10 +34,11 @@ services:
         required: false
 
   # Runs once at start. The staging volume must belong to the media node's user (1001), which
-  # cannot set that itself, and the bucket must exist before the first upload.
+  # cannot set that itself, and the bucket must exist before the first upload. It never fails:
+  # a failure costs the samples, while a failed dependency would keep the media node from starting.
   stats-init:
     image: &versitygw versity/versitygw@sha256:8319a530d08d537426e2f855bae5280709795dc73a3f0c347973ef915d6343c5   # v1.11.0
-    entrypoint: ["/bin/sh", "-c", "chown 1001:1001 /samples && chmod 0700 /samples && mkdir -p /data/observertc"]
+    entrypoint: ["/bin/sh", "-c", "chown 1001:1001 /samples && chmod 0700 /samples && mkdir -p /data/observertc || echo 'stats-init: failed, samples are not collected'"]
     volumes:
       - 'stats-staging:/samples'
       - 'stats-samples:/data'
