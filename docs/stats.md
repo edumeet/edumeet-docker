@@ -76,6 +76,13 @@ first. Change either in `.env`.
    Until that is merged, an image built from `main` (step 3) knows only the
    Keycloak sign-in and answers 503 with `AUTH_MODE=management`.
 
+   Use an image that also has
+   [edumeet-stats-dashboard#17](https://github.com/edumeet/edumeet-stats-dashboard/pull/17).
+   At `/stats` the dashboard shares its origin with eduMEET, whose sign-in
+   token is in the browser's storage. With #17 the dashboard's pages carry a
+   Content-Security-Policy, and with this sign-in it is enforced unless
+   `CSP_MODE` in `stats/dashboard.env` says otherwise. Leave it unset.
+
    ```bash
    AUTH_MODE=management
    MGMT_URL=http://edumeet-management-server:3030
