@@ -104,15 +104,22 @@ sed -i "s/^.*MEDIA_DOMAIN=.*$/MEDIA_DOMAIN=${MEDIA_DOMAIN}/" .env
 while [ -z "$MANAGEMENT_USERNAME" ] || [ $MANAGEMENT_USERNAME == "edumeet-admin@localhost" ]; do
     read -e -p "
 UPDATE management-server admin user in mail format (edumeet-admin@localhost): " MANAGEMENT_USERNAME
+    if [ "$MANAGEMENT_USERNAME" == "edumeet-admin@localhost" ]
+    then
+        echo "edumeet-admin@localhost is the default user and not allowed; choose another one."
+    fi
 done
 
 while [ -z $MANAGEMENT_PASSWORD ] || [ $MANAGEMENT_PASSWORD == "supersecret" ]; do
     RECOMMENDED_PW=`tr -dc A-Za-z0-9 </dev/urandom | head -c 13 ; echo ''`
     read -e -p "
-UPDATE management-server admin user (supersecret ->reccommended: ${RECOMMENDED_PW}): " MANAGEMENT_PASSWORD
+UPDATE management-server admin password (supersecret ->recommended: ${RECOMMENDED_PW}): " MANAGEMENT_PASSWORD
     if [ -z $MANAGEMENT_PASSWORD ]
     then
         MANAGEMENT_PASSWORD=$RECOMMENDED_PW
+    elif [ "$MANAGEMENT_PASSWORD" == "supersecret" ]
+    then
+        echo "supersecret is the default password and not allowed; choose another one."
     fi
 done
 
@@ -125,15 +132,22 @@ sed -i "s/^.*MANAGEMENT_PASSWORD=.*$/MANAGEMENT_PASSWORD=${MANAGEMENT_PASSWORD}/
 while [ -z "$KEYCLOAK_ADMIN" ] || [ $KEYCLOAK_ADMIN == "edumeet" ]; do
     read -e -p "
 UPDATE KEYCLOAK_ADMIN user: " KEYCLOAK_ADMIN
+    if [ "$KEYCLOAK_ADMIN" == "edumeet" ]
+    then
+        echo "edumeet is the default user and not allowed; choose another one."
+    fi
 done
 
 while [ -z $KEYCLOAK_ADMIN_PASSWORD ] || [ $KEYCLOAK_ADMIN_PASSWORD == "edumeet" ]; do
     RECOMMENDED_PW=`tr -dc A-Za-z0-9 </dev/urandom | head -c 13 ; echo ''`
     read -e -p "
-UPDATE KEYCLOAK_ADMIN_PASSWORD (edumeet ->reccommended: ${RECOMMENDED_PW}): " KEYCLOAK_ADMIN_PASSWORD
+UPDATE KEYCLOAK_ADMIN_PASSWORD (edumeet ->recommended: ${RECOMMENDED_PW}): " KEYCLOAK_ADMIN_PASSWORD
     if [ -z $KEYCLOAK_ADMIN_PASSWORD ]
     then
         KEYCLOAK_ADMIN_PASSWORD=$RECOMMENDED_PW
+    elif [ "$KEYCLOAK_ADMIN_PASSWORD" == "edumeet" ]
+    then
+        echo "edumeet is the default password and not allowed; choose another one."
     fi
 done
 
@@ -292,13 +306,13 @@ fi
 ./utils/create-cert.sh
 chmod 600 rsa_4096_priv.pem
 
-echo 'generating new secret for management serivce communication [PUB]'
+echo 'generating new secret for management service communication [PUB]'
 MGMT_PUB=`./utils/convert.sh rsa_4096_pub.pem`
 MGMT_PUB_ESCAPED=$(echo "$MGMT_PUB" | sed 's%\\n%\\\\\\\\n%g')
 
 sed -i "s%^.*MGMT_PUB=.*$%MGMT_PUB=\"${MGMT_PUB_ESCAPED}\"%" .env
 echo "MGMT_PUB=\"${MGMT_PUB}\""
-echo 'generating new secret for management serivce communication [PRIV]'
+echo 'generating new secret for management service communication [PRIV]'
 MGMT_PRIV=`./utils/convert.sh rsa_4096_priv.pem`
 MGMT_PRIV_ESCAPED=$(echo "$MGMT_PRIV" | sed 's%\\n%\\\\n%g')
 
@@ -321,8 +335,8 @@ then
     sed -i "s%\"rsvpTokenSecret\": \"REPLACE_ME_invite_rsvp_token_secret\"%\"rsvpTokenSecret\": \"${INVITES_HMAC}\"%" configs/mgmt/default.json
 fi
 
-echo "If you want to generate cert(s) with Let's Encrypt run gen-cert.sh"
-echo "You can start the application with gen-cert.sh or docker compose up"
+echo "If you want to generate cert(s) with Let's Encrypt run ./utils/gen_cert.sh"
+echo "You can start the application with ./utils/gen_cert.sh or docker compose up"
 
 
 
