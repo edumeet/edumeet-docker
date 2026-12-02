@@ -107,8 +107,8 @@ services:
 
   edumeet-stats:
     image: '${STATS_IMAGE:?set STATS_IMAGE in .env, see docs/stats.md}'
-    # Built here (docs/stats.md), so `docker compose pull` must not look for it on Docker Hub. A
-    # published image has a tag per version: a new tag is missing, and is pulled.
+    # A published image has a tag per version: a new tag is missing here, and is pulled. One built
+    # here (`:local`, docs/stats.md) is never looked for on Docker Hub.
     pull_policy: missing
     container_name: edumeet-stats
     restart: unless-stopped

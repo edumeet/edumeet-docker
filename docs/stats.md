@@ -71,17 +71,13 @@ first. Change either in `.env`.
 
    Each person opens the dashboard on the host name whose calls they want to
    see, `https://<host name>/stats`, after signing in to eduMEET on that site.
-   This needs a dashboard image with
-   [edumeet-stats-dashboard#12](https://github.com/edumeet/edumeet-stats-dashboard/pull/12).
-   Until that is merged, an image built from `main` (step 3) knows only the
-   Keycloak sign-in and answers 503 with `AUTH_MODE=management`.
+   This needs edumeet-management-server 4.2-20261111-stable or newer: the
+   dashboard trusts its answer to which tenant a host name belongs to.
 
-   Use an image that also has
-   [edumeet-stats-dashboard#17](https://github.com/edumeet/edumeet-stats-dashboard/pull/17).
    At `/stats` the dashboard shares its origin with eduMEET, whose sign-in
-   token is in the browser's storage. With #17 the dashboard's pages carry a
-   Content-Security-Policy, and with this sign-in it is enforced unless
-   `CSP_MODE` in `stats/dashboard.env` says otherwise. Leave it unset.
+   token is in the browser's storage. With this sign-in the dashboard's pages
+   carry an enforced Content-Security-Policy, unless `CSP_MODE` in
+   `stats/dashboard.env` says otherwise. Leave it unset.
 
    ```bash
    AUTH_MODE=management
@@ -127,7 +123,7 @@ first. Change either in `.env`.
 
    ```bash
    COMPOSE_FILE=docker-compose.yml:docker-compose.stats.yml
-   STATS_IMAGE=edumeet/edumeet-stats-dashboard:local
+   STATS_IMAGE=edumeet/edumeet-stats-dashboard:20261202-0de41f4
    MN_SAMPLES_PARAMS="--samplesStorePath /samples --samplesUploadUri 's3://observertc?endpoint=http://127.0.0.1:7070&region=us-east-1&credentialsEnv=STATS_S3'"
    ```
 
@@ -146,10 +142,10 @@ first. Change either in `.env`.
 
    Each participant's samples are then uploaded every hour as
    `<participant>~<start>.jsonl`, instead of in one file when they leave.
-   This keeps the staging volume small. The dashboard must read parts
-   ([edumeet-stats-dashboard#13](https://github.com/edumeet/edumeet-stats-dashboard/pull/13));
-   an older one shows each part as a participant of its own. Any value from 5
-   to 1440 minutes works; a session shorter than the value stays one file.
+   This keeps the staging volume small. The dashboard reads parts from image
+   20261202-0de41f4 on; an older one shows each part as a participant of its
+   own. Any value from 5 to 1440 minutes works; a session shorter than the
+   value stays one file.
 
    **If you have a `docker-compose.override.yml`:** with `COMPOSE_FILE` set,
    compose no longer reads it by itself, and its settings would be dropped
@@ -164,14 +160,17 @@ first. Change either in `.env`.
    does not collect samples. Check the result with
    `docker compose config edumeet-media-node`.
 
-   The image must be built with the sub-path `/stats`. To build it yourself
-   (`main` must contain the sign-in you chose, see step 2):
+   `STATS_IMAGE` names the published dashboard image, which is built with the
+   sub-path `/stats`; the first `docker compose up` pulls it. To build it
+   yourself instead, with that sub-path, and use it:
 
    ```bash
    docker build --build-arg NEXT_PUBLIC_BASE_PATH=/stats \
      -t edumeet/edumeet-stats-dashboard:local \
      https://github.com/edumeet/edumeet-stats-dashboard.git#main
    ```
+
+   and set `STATS_IMAGE=edumeet/edumeet-stats-dashboard:local`.
 
 4. Tell the room server to send the domain and room name with each call, so
    calls are filed per domain and room. In `configs/server/config.json.template`:
