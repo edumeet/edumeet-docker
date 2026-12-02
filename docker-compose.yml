@@ -199,6 +199,8 @@ services:
       --availableUpload ${MN_AVAILABLE_UPLOAD}
       --availableDownload ${MN_AVAILABLE_DOWNLOAD}
       --imageTag ${TAG}
+      ${MN_SAMPLES_PARAMS:-}
+    # MN_SAMPLES_PARAMS is empty unless the call quality dashboard is set up, see docs/stats.md.
     # ${MN_EXTRA_PARAMS}
 
   edumeet-management-server:

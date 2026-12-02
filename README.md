@@ -27,6 +27,7 @@ Images are published on [Docker Hub](https://hub.docker.com/u/edumeet).
   <a name="per-tenant-configuration-via-management-ui"></a><a name="imap-is-optional"></a>
   <a name="landing-page"></a><a name="meetings-only-rooms"></a>
   [Meetings and calendar invitations](docs/meetings.md)
+- [Call quality dashboard](docs/stats.md) — optional: WebRTC statistics of calls, for support
 - <a name="development"></a><a name="dev"></a><a name="database-debug"></a>
   <a name="to-check-the-database"></a>[Development with Docker](docs/development.md)
 - [Documentation maintenance](https://github.com/edumeet/edumeet#documentation)

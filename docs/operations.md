@@ -74,6 +74,8 @@ Keys and passwords are in several files of the installation, not only in `.env`:
 - `configs/mgmt/default.json`: the key that signs every login, the keys for
   invitations, the database password. Whoever reads it can sign in as anyone.
 - `certs/` and `certbot/`: the TLS keys.
+- `stats/`, if the [call quality dashboard](stats.md) is set up: its storage
+  keys, session secret and, with Keycloak, its client secret.
 
 `utils/run-me-first.sh` therefore closes the whole installation directory to the
 other accounts of the host (`chmod go-rwx .`). The containers are not affected:

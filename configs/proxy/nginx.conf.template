@@ -56,6 +56,10 @@ http {
 			proxy_pass					http://edumeet-client:80/;
 		}
 
+		# The call quality dashboard, only when docker-compose.stats.yml is in use: it mounts the
+		# locations for /stats here (docs/stats.md). Without it nothing matches and /stats is a room.
+		include /etc/nginx/stats.d/*.conf;
+
 		location /socket.io/ {
 			proxy_pass					http://edumeet-room-server:8443/socket.io/;
 			proxy_http_version			1.1;
