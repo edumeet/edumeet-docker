@@ -161,6 +161,27 @@ Check that your realm is present before deleting `keycloak-data-backup`.
 Skip this migration if Keycloak uses an external database (`KC_DB` is set in
 `.env`). Back up Keycloak data separately from the management database dump.
 
+**From 4.1 or older,** two things differ:
+
+- The old container is called `edumeet_keycloak`, with an underscore. In the
+  second command, copy from `edumeet_keycloak:/opt/keycloak/data` instead.
+- 4.1 ran Keycloak 25, and Keycloak 26 opens that database only with the user
+  name and password Keycloak 25 gave it. Before `docker compose up -d`, add
+  these two lines to `.env` and keep them there:
+
+  ```bash
+  KC_DB_USERNAME=sa
+  KC_DB_PASSWORD=password
+  ```
+
+  They are Keycloak 25's fixed defaults for its built-in database, which is
+  only reachable inside the container. Without them, Keycloak stops with
+  `Wrong user name or password` and is restarted again and again.
+
+Without this migration, Keycloak starts empty after the upgrade. A 4.1 release
+that kept the data in `./keycloak-data` leaves it there; where the data was
+inside the container, it is gone once the container is recreated.
+
 ### Database backup
 
 For the default PostgreSQL user and database, create a custom-format dump:
