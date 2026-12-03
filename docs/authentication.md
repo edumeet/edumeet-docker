@@ -23,6 +23,12 @@ SATOSA as an identity-provider gateway.
 1. Sign in to `https://<main-domain>/kc/` and set up a Keycloak realm and
    confidential client, or prepare another OIDC provider. See the
    [Keycloak setup guide](https://github.com/edumeet/edumeet-management-server/wiki/Keycloak-setup-(OAuth-openid-connect)).
+   The administrator is `KEYCLOAK_ADMIN` with `KEYCLOAK_ADMIN_PASSWORD` from
+   `.env`, which `utils/run-me-first.sh` asks for. Keycloak creates this account
+   on its first start only, as a temporary administrator: create a permanent
+   administrator in the `master` realm and delete the temporary one. Changing the
+   two values later does not change any account. Keycloak logs that these two
+   variable names are deprecated; they still work.
 2. Sign in to `https://<main-domain>/mgmt-admin/` with the management
    administrator credentials configured during installation.
 3. Create a tenant and its FQDN. Configure its OIDC provider using the
@@ -68,6 +74,31 @@ another name, change it to the main domain and use **Update Parameters from
 URL** again. Restart the proxy after the upgrade (`docker compose restart proxy`),
 as the [upgrade steps](operations.md#upgrading-to-a-new-release) do: it reads its
 template only when it starts.
+
+## Visitor addresses in Keycloak
+
+Keycloak records the visitor's address in its events and sessions.
+`KC_PROXY_HEADERS=xforwarded` in `.env` makes it take that address from the
+first entry of the `X-Forwarded-For` header. The proxy sets this header for
+every request under `/kc` and replaces any value the visitor sent. Without
+`KC_PROXY_HEADERS`, Keycloak records the proxy's address for every visitor.
+
+If you run Keycloak behind a reverse proxy of your own instead, that proxy must
+also set `X-Forwarded-For` itself (in nginx:
+`proxy_set_header X-Forwarded-For $remote_addr;`) and not append to the header
+the visitor sent (`$proxy_add_x_forwarded_for`). Otherwise the visitor chooses
+the address Keycloak records. If your proxy cannot do that, remove
+`KC_PROXY_HEADERS`.
+
+**Upgrading from `4.2-20261127-stable` or older:** `.env` had the lines
+`PROXY_ADDRESS_FORWARDING='true'` and `KC_PROXY="edge"`. The Keycloak 26
+images of the 4.2 releases do not use them; for `KC_PROXY` they only log
+`Hostname v1 options [proxy] are still in use`. The upgrade steps replace them
+with `KC_PROXY_HEADERS`; afterwards check that `.env` no longer has them.
+Restart the proxy as the upgrade steps do: only the new template sets
+`X-Forwarded-For` for `/kc` itself. If your template is a copy of your own or
+has further locations under `/kc`, set the header there as the shipped template
+does, or remove `KC_PROXY_HEADERS` from `.env`.
 
 ## Check login
 
