@@ -54,6 +54,62 @@ in `oauthPrivateHosts`; only allow hosts you trust.
 Provider screens and field labels vary. Use the callback URI above and the
 provider's current discovery metadata or endpoint values.
 
+## Example realm
+
+`configs/kc/dev.json` is an example realm `dev` with the confidential client
+`edumeet-dev-client`. The stack does not import it. `utils/run-me-first.sh`
+sets the addresses in it to your main domain. To use it, create a realm in the
+Keycloak admin console and select the file as resource file. Keycloak generates
+the client secret; it is under the client's `Credentials` tab. The realm has no
+users: create your own.
+
+### An installation that has the old example realm
+
+Up to 4.1 the stack imported `configs/kc/dev.json` automatically, and until
+`4.2-20261127-stable` the file had a user `edumeet` with the password
+`edumeet`, a client secret that is public in this repository, and `*` as
+allowed redirect address. Anyone can sign in to such a realm as `edumeet`, and
+a sign-in link with a foreign redirect address sends the visitor's sign-in code
+to that address. A new release does not change a realm that is already in
+Keycloak.
+
+Your Keycloak has a realm made from this file if it has a client
+`edumeet-dev-client` (by default in the realm `dev`; in the admin console,
+select the realm and open `Clients`). Do steps 1 to 3 even if you changed or
+deleted the user `edumeet`: the secret and the redirect addresses stay as the
+file set them.
+
+1. Under `Clients`, `edumeet-dev-client`, `Credentials`, regenerate the client
+   secret, and enter the new one as `Client Secret` of every tenant that uses
+   this client in `/mgmt-admin`.
+2. In the client's settings, set `Valid redirect URIs` to
+   `https://<main-domain>/mgmt/oauth/tenant/callback`, `Valid post logout
+   redirect URIs` to `https://<main-domain>/auth/logout-close`, `Web origins`
+   to `https://<main-domain>`, and turn off `Direct access grants`. A tenant
+   whose `Redirect URI` (`redirect_uri`) in `/mgmt-admin` is on another domain
+   needs its callback and `https://<that-domain>/auth/logout-close` added to
+   the two lists. Without the logout address, signing out ends on Keycloak's
+   error page "Invalid redirect uri". A management server older than this
+   release sends users of a tenant with an empty `Redirect URI` back to a
+   relative address, which Keycloak refuses too: fill in that tenant's
+   `Redirect URI` with `https://<main-domain>/mgmt/oauth/tenant/callback`, or
+   update.
+3. Under `Realm settings`, `Security defenses`, turn on brute force detection.
+4. If the realm has the user `edumeet` (`Users`), delete it. To check without
+   the console, sign in at `https://<main-domain>/kc/realms/dev/account/` as
+   `edumeet` with the password `edumeet`.
+5. In `/mgmt-admin`, look for a user with the e-mail address
+   `edumeet@edumeet.edumeet`. One exists if someone signed in with the account
+   through a tenant; delete it and check the rooms and rights it had.
+
+A client you set up by copying this example's settings needs steps 1 to 3 as
+well.
+
+The realm comes back if you restore Keycloak data saved before these steps,
+such as `./keycloak-data` of a 4.1 installation or `keycloak-data-backup` from
+the [migration to the data volume](operations.md#backup-and-restore). Repeat
+the check after a restore.
+
 ## Address of the bundled Keycloak
 
 The bundled Keycloak uses `https://<main-domain>/kc` as its own address in its

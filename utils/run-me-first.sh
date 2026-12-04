@@ -285,8 +285,7 @@ Do you want to update Keycloak dev realm to your domain : ${MAIN_DOMAIN} from .e
 
     if  [[ $YN == "y" || $YN == "Y" || $YN == "" ]] 
     then 
-        sed -i "/"adminUrl"/c \"adminUrl\": \"https://${MAIN_DOMAIN}/mgmt/*\","  configs/kc/dev.json
-        sed -i "/"edumeet.example.com"/c \"rootUrl\": \"https://${MAIN_DOMAIN}/\","  configs/kc/dev.json
+        sed -i -e "s/edumeet.example.com/${MAIN_DOMAIN}/g" configs/kc/dev.json
 
         echo "done"
     fi
