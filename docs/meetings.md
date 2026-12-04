@@ -8,7 +8,7 @@ edumeet can send ICS calendar invites (RFC 5545 / RFC 6047 iTIP) for meetings sc
 
 Each tenant that wants to send invites needs an **SMTP mailbox** (e.g. `invites@tenantA.com`). The same mailbox is used to send invites *and* (optionally) receive RSVP replies via IMAP. Use a dedicated mailbox, not a human inbox: the poller reads unseen replies, marks handled replies as seen, and can delete old seen messages. Opening the mailbox in a mail client can mark replies read before the poller sees them.
 
-**Sharing one mailbox across tenants is supported.** Several tenants can point at the same `invitation@…` account — the reply poller deduplicates by mailbox (host:port:user) and runs a single poller per unique mailbox, so RSVPs are processed once and routed to the correct meeting regardless of which tenant owns it. This lets you offer invites to tenants who don't want to provision their own mailbox.
+**Sharing one mailbox across tenants is supported.** Several tenants can point at the same `invitation@…` account. Tenants with the same IMAP server, port, TLS mode, user and password share one reply poller, so RSVPs are processed once and routed to the correct meeting regardless of which tenant owns it. This lets you offer invites to tenants who don't want to provision their own mailbox. Every tenant has to store the mailbox's current password: a tenant with another password gets a poller of its own, which fails until the password is right, and its replies are not read until then.
 
 When separate deployments share a mailbox, a reply not recognized by one
 deployment is initially left unread. A reply with a message date older than
@@ -42,8 +42,9 @@ docker compose restart edumeet-management-server
 
 ### Optional invite settings
 
-The `"invites"` block supports two optional tuning knobs:
+The `"invites"` block supports these optional settings:
 
+- **`privateHosts`** (default `[]`): mail servers on the management server's own networks (loopback, private or link-local addresses) that tenants may use, by name or address, for example a mail relay in the same compose project or `localhost`. For invitations the management server connects only to public addresses, also when a name resolves to a private one; a server in this list is allowed, also without TLS.
 - **`imapPollIntervalMs`** (default `60000`) — how often the poller checks each tenant's IMAP inbox for new RSVP replies, in milliseconds.
 - **`imapRetentionDays`** (default `30`) — the age after which the poller deletes messages marked `\Seen`. This includes **any** seen message, even if it was marked read by another mail client or was not processed by eduMEET. Unseen messages are not deleted by this cleanup. Values:
   - `0` — delete seen messages dated before today, including older messages on the next poll. IMAP `SEARCH BEFORE` compares dates rather than instants, so today's mail is not purged until tomorrow
@@ -61,6 +62,8 @@ The `"invites"` block supports two optional tuning knobs:
 Invite workers boot automatically for that tenant — no restart needed.
 
 Enabling invites is **validated**: if the *Invites enabled* box is ticked, the save is rejected unless the organizer address and SMTP host/port/user/password are present (an IMAP host, if given, also requires its user/password). This prevents an "enabled-but-unusable" config that would silently never send. If the server's `invites.encryptionKey` is missing, the dialog and Meetings tab show a warning; invite workers cannot use the saved credentials until an administrator configures the key.
+
+The mail servers are checked too. When a save changes the SMTP or IMAP server, port or TLS mode, the server must not be on the management server's own networks unless it is in `invites.privateHosts`, and the password has to be entered again: a stored password is only sent to the server it was entered for. The management server also refuses to connect to such a server, whenever the settings were saved. Passwords are sent only over TLS, so a server that does not use TLS from the start has to offer STARTTLS. The **Test** button reports a failure in fixed words; the management server's log has the details. See [mail servers](https://github.com/edumeet/edumeet-management-server/blob/main/docs/calendar-invites.md#mail-servers).
 
 The **From:** line is `"Organizer Name via Tenant Name" <invites@tenantA.com>`, so attendees can tell invites apart even when several tenants share one mailbox. The **meeting organizer is automatically added as an accepted attendee and also receives the invite** — creating a meeting in edumeet does not put the event in the organizer's own Gmail/Outlook calendar, so the iMIP email is the only path there.
 
