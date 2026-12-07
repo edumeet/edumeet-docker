@@ -61,7 +61,8 @@ provider's current discovery metadata or endpoint values.
 sets the addresses in it to your main domain. To use it, create a realm in the
 Keycloak admin console and select the file as resource file. Keycloak generates
 the client secret; it is under the client's `Credentials` tab. The realm has no
-users: create your own.
+users: create your own. The file has no keys either: Keycloak generates the
+realm's keys when it creates the realm.
 
 ### An installation that has the old example realm
 
@@ -109,6 +110,37 @@ The realm comes back if you restore Keycloak data saved before these steps,
 such as `./keycloak-data` of a 4.1 installation or `keycloak-data-backup` from
 the [migration to the data volume](operations.md#backup-and-restore). Repeat
 the check after a restore.
+
+### A realm made from the example file up to 4.2-20261205-stable
+
+Until `4.2-20261205-stable` the file also had the realm's keys: the private
+key that signs the realm's tokens, the private key for encryption, an HMAC
+secret and an AES secret. Keycloak took them over at import, so every realm
+made from the file has the same keys, and they are public in this repository.
+Anyone can sign tokens that such a realm accepts. This also holds for a realm
+that went through the steps above.
+
+Your realm has these keys if
+`https://<main-domain>/kc/realms/dev/protocol/openid-connect/certs` (with your
+realm's name, if it is not `dev`) lists the key ID
+`p0-BdvXTALzHqvAULuKDkHvaFHGe2-AQbbWNiRKWFcY`. Give the realm new keys in the
+admin console, under `Realm settings`, `Keys`, `Providers`:
+
+1. Add a provider of each of the kinds `rsa-generated`, `rsa-enc-generated`
+   and `aes-generated`, each with a priority above 100. Add one of the kind
+   `hmac-generated` too if the list has no `hmac-generated-hs512`.
+2. Delete the four old providers named `rsa-generated`, `rsa-enc-generated`,
+   `hmac-generated` and `aes-generated`. Keep `hmac-generated-hs512` if it is
+   there: Keycloak made it itself.
+3. Open the address above again: the key ID must be gone.
+
+Users who are signed in have to sign in again. The client secret and the
+tenants' settings in `/mgmt-admin` stay as they are.
+
+Old Keycloak data brings the old keys back, as it does the realm: repeat the
+check after a restore. If you keep a copy of `configs/kc/dev.json` or an export
+of your realm for a later import, remove the `org.keycloak.keys.KeyProvider`
+block from it.
 
 ## Address of the bundled Keycloak
 
