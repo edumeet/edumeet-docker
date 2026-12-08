@@ -15,6 +15,22 @@ Set `SERVER_DEBUG_LEVEL=debug` in `.env` for room-server application logs, or
 the change with `docker compose up -d`. Library `*_DEBUG` variables are not a
 substitute for these application log levels.
 
+The access logs of the proxy and of the client container
+(`docker compose logs proxy edumeet-client`) have the address of each request
+without what follows `?`, and the `Referer` cut in the same way: sign-in and
+meeting tokens travel there. The proxy's error log still has the full address
+of a request that failed on its way to a service.
+
+Lines written with `4.2-20261205-stable` or earlier have the full addresses.
+Docker keeps them until the container is removed. The upgrade makes the client
+container new. To remove the proxy's old lines as well, make its container new
+once after the upgrade; this cuts running meetings for a moment, like the
+restart in the upgrade steps:
+
+```bash
+docker compose up -d --force-recreate proxy
+```
+
 ## Upgrading to a new release
 
 Read the section of the release in the
