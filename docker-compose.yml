@@ -188,7 +188,6 @@ services:
     # needs a media node image of 4.2-20261118-stable or later: an older one does not read the
     # variable and would run without a secret.
     command: >
-      DEBUG=*
       --cert /certs/media-node/cert.pem
       --key /certs/media-node/key.pem
       --listenPort ${LISTEN_PORT}

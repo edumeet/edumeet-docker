@@ -1,0 +1,7 @@
+# The images are built from the repositories their Dockerfiles clone. From this directory a
+# build copies only docker-entrypoint.sh and two files under Dockerfiles/. Everything else stays
+# out of the build context, above all .env, certs/, certbot/ and the configs made for this
+# installation, which hold its secrets and keys.
+*
+!Dockerfiles/
+!docker-entrypoint.sh
