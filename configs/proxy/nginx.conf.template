@@ -13,6 +13,22 @@ http {
 
 	keepalive_timeout 65;
 
+	# The access log leaves out what follows "?" in the address and in the Referer. Sign-in and
+	# meeting tokens travel there (join links, the room server's socket.io address) and would
+	# stay readable in the log for as long as it is kept. Otherwise the line is nginx's
+	# "combined" format.
+	map $request_uri $request_path {
+		"~^(?<req_path>[^?]*)"	$req_path;
+	}
+	map $http_referer $referer_path {
+		default					"-";
+		"~^(?<ref_path>[^?#]+)"	$ref_path;
+	}
+	log_format no_query	'$remote_addr - $remote_user [$time_local] '
+						'"$request_method $request_path $server_protocol" $status $body_bytes_sent '
+						'"$referer_path" "$http_user_agent"';
+	access_log /var/log/nginx/access.log no_query;
+
 	server {
 		listen 80;
 		server_name _;
@@ -22,8 +38,9 @@ http {
 			root /var/www/certbot;
 		}
 
+		# To the name of this installation, not to the Host header the visitor sent.
 		location / {
-			return 301 https://$host$request_uri/;
+			return 301 https://${MAIN_DOMAIN}$request_uri;
 		}
 	}
 
