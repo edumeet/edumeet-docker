@@ -129,13 +129,16 @@ admin console, under `Realm settings`, `Keys`, `Providers`:
 1. Add a provider of each of the kinds `rsa-generated`, `rsa-enc-generated`
    and `aes-generated`, each with a priority above 100. Add one of the kind
    `hmac-generated` too if the list has no `hmac-generated-hs512`.
-2. Delete the four old providers named `rsa-generated`, `rsa-enc-generated`,
-   `hmac-generated` and `aes-generated`. Keep `hmac-generated-hs512` if it is
-   there: Keycloak made it itself.
+2. Delete the four old providers: the ones named `rsa-generated`,
+   `rsa-enc-generated`, `hmac-generated` and `aes-generated` that have
+   priority 100. A provider you added in step 1 can have the same name; it has
+   the higher priority and stays. Keep `hmac-generated-hs512` if it is there:
+   Keycloak made it itself.
 3. Open the address above again: the key ID must be gone.
 
-Users who are signed in have to sign in again. The client secret and the
-tenants' settings in `/mgmt-admin` stay as they are.
+Users who are signed in may have to sign in again. Their sessions go on in a
+realm that has `hmac-generated-hs512`, because that key stays. The client
+secret and the tenants' settings in `/mgmt-admin` stay as they are.
 
 Old Keycloak data brings the old keys back, as it does the realm: repeat the
 check after a restore. If you keep a copy of `configs/kc/dev.json` or an export
