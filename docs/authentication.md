@@ -28,7 +28,9 @@ SATOSA as an identity-provider gateway.
    on its first start only, as a temporary administrator: create a permanent
    administrator in the `master` realm and delete the temporary one. Changing the
    two values later does not change any account. Keycloak logs that these two
-   variable names are deprecated; they still work.
+   variable names are deprecated; they still work. Then limit wrong passwords
+   for administrators, see
+   [Wrong passwords at Keycloak's administrator sign-in](#wrong-passwords-at-keycloaks-administrator-sign-in).
 2. Sign in to `https://<main-domain>/mgmt-admin/` with the management
    administrator credentials configured during installation.
 3. Create a tenant and its FQDN. Configure its OIDC provider using the
@@ -168,6 +170,41 @@ fixed delay. Avoid passing passwords on command lines, where other local users
 or shell history may expose them; protect screenshots and logs that could
 contain account information. Certificate-bypass flags are for isolated test
 environments only.
+
+## Wrong passwords at Keycloak's administrator sign-in
+
+Keycloak does not limit wrong passwords in its `master` realm, the realm of
+its administrators, and the proxy serves that realm's sign-in at `/kc` to
+everyone. Without a limit, anyone can try passwords for an administrator
+account as fast as Keycloak answers.
+
+Turn the limit on once. It is stored in Keycloak's data, so it stays through
+restarts and upgrades. An installation that is already running needs this step
+too. Either way works:
+
+- In the admin console, select the realm `master`, then `Realm settings`,
+  `Security defenses`, `Brute force detection`, choose `Lockout temporarily`
+  and save.
+- Or run this from the `edumeet-docker` directory, with the name of a Keycloak
+  administrator. It asks for the password:
+
+  ```bash
+  docker compose exec keycloak /opt/keycloak/bin/kcadm.sh update realms/master \
+    -s bruteForceProtected=true --no-config \
+    --server http://localhost:8080/kc --realm master --user <administrator>
+  ```
+
+With Keycloak's values for the rest, two wrong passwords within a second lock
+the account for a minute, and so do 30 wrong passwords in a row, for longer
+each time and at most 15 minutes. A single wrong password does not.
+
+While someone keeps trying passwords for an administrator's name, that
+administrator cannot sign in either, also not with the command above. The lock
+ends by itself when the attempts stop. The name is the one you chose at
+installation, not a published one.
+
+A realm you create yourself has no limit either until you turn it on in the
+same place. The example realm comes with it turned on.
 
 ## Proxy and login throttling
 
