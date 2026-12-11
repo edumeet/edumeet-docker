@@ -35,10 +35,9 @@ it, especially behind NAT or when using media nodes on other hosts.
 | 3478/TCP | Coturn listener reached by the Nginx proxy | Block direct public access; allow the proxy-to-coturn connection. |
 | 3479/TCP | Nginx's internal TURN proxy listener | Do not publish on the host. Public TURN over TLS arrives on 443/TCP. |
 
-![Overview of eduMEET Docker network paths](../images/edumeet-network-overview.svg)
-
-The diagram intentionally omits ports and ranges; use the tables above for
-current defaults and check the effective Compose configuration for overrides.
+The [architecture diagrams](installation.md#architecture) show these ports on
+the connections between the services. Check the effective Compose
+configuration for overrides.
 
 ## Addresses and NAT
 

@@ -37,5 +37,6 @@ Images are published on [Docker Hub](https://hub.docker.com/u/edumeet).
 See [networking](docs/networking.md) for the public and restricted ports,
 addresses and NAT configuration.
 
-![Overview of eduMEET Docker network paths](images/edumeet-network-overview.svg)
+The [architecture diagrams](docs/installation.md#architecture) show how the
+services connect, with the default ports.
 

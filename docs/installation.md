@@ -77,8 +77,91 @@ handles audio and video, and the
 provides managed rooms and authentication. Nginx connects the public endpoints
 to the services.
 
-![eduMEET component architecture](../images/edumeet-system-architecture.svg)
+The first diagram shows the web, signaling and management paths, the second
+the audio, video and TURN paths, each with the default ports. Boxes with a
+dashed border belong to the optional [call quality dashboard](stats.md).
 
-The diagram shows component responsibilities and connections. See the
-networking and authentication guides for deployment-specific ports and
-identity-provider settings.
+```mermaid
+flowchart TB
+    user["Browser<br/>eduMEET web app"]
+
+    subgraph proxy["Nginx proxy"]
+        sni["TLS router<br/>by requested domain"]
+        web["Website<br/>MAIN_DOMAIN"]
+    end
+    certbot["Certbot<br/>Let's Encrypt"]
+
+    subgraph services["Compose network"]
+        client["edumeet-client<br/>web app files"]
+        room["edumeet-room-server<br/>signaling, rooms, peers"]
+        mgmt["edumeet-management-server<br/>tenants, rooms, accounts, login"]
+        kc["Keycloak<br/>OIDC identity provider"]
+        tracker["Tracker<br/>file sharing"]
+        dash["edumeet-stats<br/>dashboard (optional)"]
+    end
+
+    db[("PostgreSQL<br/>internal-only network")]
+
+    user -->|"443/TCP<br/>HTTPS, WebSocket"| sni
+    user -.->|"80/TCP<br/>redirect, certificate check"| web
+    sni -->|"MAIN_DOMAIN<br/>4443"| web
+    certbot -.->|certificates| web
+
+    web -->|"/ → 80"| client
+    web -->|"/socket.io → 8443"| room
+    web -->|"/mgmt, /auth → 3030"| mgmt
+    web -->|"/kc → 8443"| kc
+    web -->|"/trackerURL → 8000"| tracker
+    web -.->|"/stats → 3000"| dash
+
+    room -->|"rooms, permissions<br/>3030"| mgmt
+    mgmt -->|OIDC| kc
+    mgmt -->|5432| db
+    dash -.->|sign-in| mgmt
+
+    classDef optional stroke-dasharray: 5 5
+    class dash optional
+    style proxy fill:none
+    style services fill:none
+```
+
+```mermaid
+flowchart TB
+    user["Browser<br/>eduMEET web app"]
+
+    subgraph proxy["Nginx proxy"]
+        sni["TLS router<br/>by requested domain"]
+        turntls["TURN over TLS<br/>MEDIA_DOMAIN"]
+    end
+
+    room["edumeet-room-server<br/>Compose network"]
+
+    subgraph hostnet["Host network"]
+        turn["coturn<br/>TURN relay"]
+        media["edumeet-media-node<br/>mediasoup SFU"]
+    end
+
+    s3[("Sample storage, S3<br/>(optional)")]
+    dash["edumeet-stats<br/>dashboard (optional)"]
+
+    user ==>|"WebRTC audio and video<br/>40000-40249 UDP and TCP"| media
+    user -->|"443/TCP<br/>TURN over TLS"| sni
+    sni -->|"MEDIA_DOMAIN<br/>3479"| turntls
+    turntls -->|3478/TCP| turn
+    turn ==>|"relayed media<br/>from 50000-60000/UDP"| media
+    room -->|"media control, TLS<br/>3000/TCP"| media
+
+    media -.->|"statistics<br/>127.0.0.1:7070"| s3
+    s3 -.->|7070| dash
+
+    classDef optional stroke-dasharray: 5 5
+    class s3,dash optional
+    style proxy fill:none
+    style hostnet fill:none
+```
+
+The [networking](networking.md) guide lists which ports must be open and how
+to restrict the others; the [authentication](authentication.md) guide covers
+the identity provider. The same diagrams are in the eduMEET
+[architecture overview](https://github.com/edumeet/edumeet/blob/main/docs/architecture.md),
+which also covers the minimal deployment.
