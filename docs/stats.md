@@ -123,7 +123,7 @@ first. Change either in `.env`.
 
    ```bash
    COMPOSE_FILE=docker-compose.yml:docker-compose.stats.yml
-   STATS_IMAGE=edumeet/edumeet-stats-dashboard:20261202-0de41f4
+   STATS_IMAGE=edumeet/edumeet-stats-dashboard:20261218-0de41f4
    MN_SAMPLES_PARAMS="--samplesStorePath /samples --samplesUploadUri 's3://observertc?endpoint=http://127.0.0.1:7070&region=us-east-1&credentialsEnv=STATS_S3'"
    ```
 
